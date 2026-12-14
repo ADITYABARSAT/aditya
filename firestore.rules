@@ -1,0 +1,179 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidOutfitId(id) {
+      return id is string && id.size() <= 32 && (
+        id == 'apex_vanguard' ||
+        id == 'desert_mercenary' ||
+        id == 'crimson_raider' ||
+        id == 'arctic_ghost' ||
+        id == 'jungle_commando'
+      );
+    }
+
+    function isValidStatus(s) {
+      return s is string && s.size() <= 16 && (
+        s == 'online' ||
+        s == 'in_lobby' ||
+        s == 'in_match' ||
+        s == 'offline'
+      );
+    }
+
+    function isValidPlayerProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'callsign', 'friendCode', 'outfitId',
+          'vr', 'wins', 'kills', 'status', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'callsign', 'friendCode', 'outfitId',
+          'vr', 'wins', 'kills', 'status', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.callsign is string && data.callsign.size() >= 2 && data.callsign.size() <= 20
+        && data.callsign.matches('^[a-zA-Z0-9_\\- ]+$')
+        && data.friendCode is string && data.friendCode.size() >= 8 && data.friendCode.size() <= 10
+        && data.friendCode.matches('^VRX-[A-Z0-9]{4,6}$')
+        && isValidOutfitId(data.outfitId)
+        && data.vr is int && data.vr >= 0 && data.vr <= 1000000
+        && data.wins is int && data.wins >= 0 && data.wins <= 1000000
+        && data.kills is int && data.kills >= 0 && data.kills <= 1000000
+        && isValidStatus(data.status)
+        && data.isPublic is bool && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendship(data) {
+      return data.keys().hasAll([
+          'uid1', 'uid2', 'users', 'requesterUid', 'recipientUid',
+          'requesterCallsign', 'recipientCallsign', 'requesterCode', 'recipientCode',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid1', 'uid2', 'users', 'requesterUid', 'recipientUid',
+          'requesterCallsign', 'recipientCallsign', 'requesterCode', 'recipientCode',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid1)
+        && isValidId(data.uid2)
+        && data.uid1 < data.uid2
+        && data.users is list && data.users.size() == 2
+        && data.users[0] is string && data.users[1] is string
+        && data.users[0] == data.uid1 && data.users[1] == data.uid2
+        && isValidId(data.requesterUid)
+        && isValidId(data.recipientUid)
+        && data.requesterUid != data.recipientUid
+        && ((data.uid1 == data.requesterUid && data.uid2 == data.recipientUid) ||
+            (data.uid2 == data.requesterUid && data.uid1 == data.recipientUid))
+        && data.requesterCallsign is string && data.requesterCallsign.size() >= 2 && data.requesterCallsign.size() <= 20
+        && data.recipientCallsign is string && data.recipientCallsign.size() >= 2 && data.recipientCallsign.size() <= 20
+        && data.requesterCode is string && data.requesterCode.size() >= 8 && data.requesterCode.size() <= 10
+        && data.recipientCode is string && data.recipientCode.size() >= 8 && data.recipientCode.size() <= 10
+        && data.status is string && data.status.size() <= 16 && (data.status == 'pending' || data.status == 'accepted')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Public non-PII operator profiles
+    match /players/{uid} {
+      allow get: if isSignedIn() && isValidId(uid);
+      allow list: if isSignedIn() && resource.data.isPublic == true;
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidId(uid)
+        && uid == request.auth.uid
+        && isValidPlayerProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidId(uid)
+        && uid == request.auth.uid
+        && isValidPlayerProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().friendCode == existing().friendCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'callsign', 'outfitId', 'vr', 'wins', 'kills', 'status', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Friend requests & accepted bidirectional friendships
+    match /friendships/{pairId} {
+      allow get: if isSignedIn()
+        && isValidId(pairId)
+        && (existing().uid1 == request.auth.uid || existing().uid2 == request.auth.uid);
+
+      allow list: if isSignedIn() && request.auth.uid in resource.data.users;
+
+      allow create: if isSignedIn()
+        && isVerified()
+        && isValidId(pairId)
+        && isValidFriendship(incoming())
+        && incoming().requesterUid == request.auth.uid
+        && pairId == incoming().uid1 + '_' + incoming().uid2
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/players/$(incoming().requesterUid))
+        && exists(/databases/$(database)/documents/players/$(incoming().recipientUid));
+
+      allow update: if isSignedIn()
+        && isVerified()
+        && isValidId(pairId)
+        && isValidFriendship(incoming())
+        && existing().status == 'pending'
+        && incoming().status == 'accepted'
+        && existing().recipientUid == request.auth.uid
+        && incoming().uid1 == existing().uid1
+        && incoming().uid2 == existing().uid2
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isSignedIn()
+        && isVerified()
+        && isValidId(pairId)
+        && (existing().uid1 == request.auth.uid || existing().uid2 == request.auth.uid);
+    }
+  }
+}

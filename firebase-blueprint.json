@@ -1,0 +1,170 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Public non-PII tactical operator profile for VORAX Arena players, friend discovery, and squad lobby sync.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "callsign": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "friendCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 10,
+          "pattern": "^VRX-[A-Z0-9]{4,6}$"
+        },
+        "outfitId": {
+          "type": "string",
+          "enum": [
+            "apex_vanguard",
+            "desert_mercenary",
+            "crimson_raider",
+            "arctic_ghost",
+            "jungle_commando"
+          ]
+        },
+        "vr": {
+          "type": "integer"
+        },
+        "wins": {
+          "type": "integer"
+        },
+        "kills": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["online", "in_lobby", "in_match", "offline"]
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "callsign",
+        "friendCode",
+        "outfitId",
+        "vr",
+        "wins",
+        "kills",
+        "status",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Bidirectional friend relationship and pending friend request keyed by sorted uid1_uid2 pair ID.",
+      "type": "object",
+      "properties": {
+        "uid1": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid2": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "users": {
+          "type": "array"
+        },
+        "requesterUid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientUid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterCallsign": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "recipientCallsign": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "requesterCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 10,
+          "pattern": "^VRX-[A-Z0-9]{4,6}$"
+        },
+        "recipientCode": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 10,
+          "pattern": "^VRX-[A-Z0-9]{4,6}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid1",
+        "uid2",
+        "users",
+        "requesterUid",
+        "recipientUid",
+        "requesterCallsign",
+        "recipientCallsign",
+        "requesterCode",
+        "recipientCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/players/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Public non-PII operator profiles indexed by Firebase UID."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Friend requests and accepted friendships between two players."
+    }
+  }
+}
